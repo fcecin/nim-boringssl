@@ -186,10 +186,16 @@ jobs:
 
           run_libp2p() {
             # nim-libp2p's nimble.paths target needs a nimble with --resolver
-            # support, newer than the one bundled with the CI toolchain.
-            nimble install nimble -y &&
-              export PATH="${HOME}/.nimble/bin:${PATH}" &&
-              nimble --version &&
+            # support, newer than the one bundled with the CI toolchain. On
+            # Windows the native nimble installs under %USERPROFILE%\.nimble,
+            # which is not the msys2 ${HOME}.
+            nimble install nimble -y || return 1
+            if [[ '${{ runner.os }}' == 'Windows' ]]; then
+              export PATH="$(cygpath -u "${USERPROFILE}")/.nimble/bin:${PATH}"
+            else
+              export PATH="${HOME}/.nimble/bin:${PATH}"
+            fi
+            nimble --version &&
               cd "${{ github.workspace }}/lp2p" &&
               update_boringssl_dependency libp2p.nimble &&
               "${MAKE_CMD:-make}" nimble.paths &&
