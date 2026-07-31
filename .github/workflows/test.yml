@@ -186,19 +186,28 @@ jobs:
 
           run_libp2p() {
             # nim-libp2p's nimble.paths target needs a nimble with --resolver
-            # support, newer than the one bundled with the CI toolchain. On
-            # Windows the native nimble installs under %USERPROFILE%\.nimble,
-            # which is not the msys2 ${HOME}.
+            # support, newer than the one bundled with the CI toolchain. PATH
+            # tricks are unreliable on the Windows runner, so pre-generate the
+            # nimble.paths files with the upgraded nimble by absolute path;
+            # make then sees them as up to date and never invokes nimble.
             nimble install nimble -y || return 1
+            local nimble_bin_dir="${HOME}/.nimble/bin"
             if [[ '${{ runner.os }}' == 'Windows' ]]; then
-              export PATH="$(cygpath -u "${USERPROFILE}")/.nimble/bin:${PATH}"
-            else
-              export PATH="${HOME}/.nimble/bin:${PATH}"
+              nimble_bin_dir="$(cygpath -u "${USERPROFILE}")/.nimble/bin"
             fi
-            nimble --version &&
-              cd "${{ github.workspace }}/lp2p" &&
-              update_boringssl_dependency libp2p.nimble &&
-              "${MAKE_CMD:-make}" nimble.paths &&
+            ls -la "${nimble_bin_dir}" || true
+            local up_nimble="${nimble_bin_dir}/nimble"
+            "${up_nimble}" --version || return 1
+
+            cd "${{ github.workspace }}/lp2p" &&
+              update_boringssl_dependency libp2p.nimble || return 1
+
+            local nim_version
+            nim_version=$(sed -n 's/^NIM_VERSION[ ?:]*= *//p' Makefile | head -1)
+            echo "libp2p NIM_VERSION: ${nim_version}"
+
+            "${up_nimble}" --noLockfile --requires:"nim == ${nim_version}" --resolver:minver -l setup -y &&
+              (cd tests && "${up_nimble}" --requires:"nim == ${nim_version}" --resolver:minver -l setup -y) &&
               "${MAKE_CMD:-make}" TEST_JOBS=1 test tests/libp2p/transports/tls/test_certificate.nim
           }
 
