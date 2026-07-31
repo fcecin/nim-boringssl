@@ -185,7 +185,12 @@ jobs:
           }
 
           run_libp2p() {
-            cd "${{ github.workspace }}/lp2p" &&
+            # nim-libp2p's nimble.paths target needs a nimble with --resolver
+            # support, newer than the one bundled with the CI toolchain.
+            nimble install nimble -y &&
+              export PATH="${HOME}/.nimble/bin:${PATH}" &&
+              nimble --version &&
+              cd "${{ github.workspace }}/lp2p" &&
               update_boringssl_dependency libp2p.nimble &&
               "${MAKE_CMD:-make}" nimble.paths &&
               "${MAKE_CMD:-make}" TEST_JOBS=1 test tests/libp2p/transports/tls/test_certificate.nim
